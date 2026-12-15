@@ -176,7 +176,18 @@ function render() {
     bar.append(b); if (kidSel) bar.append(btn("+ Start illness", startIll));
   }
 
-  $("#meds").textContent = meds.length ? "Medicines: " + meds.map(m => `${m.name} (every ${m.hours}h)`).join(", ") : "No medicines added yet.";
+  const MD = $("#meds"); MD.innerHTML = meds.length ? "" : "No medicines added yet.";
+  meds.slice().sort((a,b) => a.name.localeCompare(b.name)).forEach(m => {
+    const r = document.createElement("div"); r.className = "next"; r.style.alignItems = "center";
+    const t = document.createElement("span"); t.style.color = "var(--ink)"; t.style.fontSize = "15px";
+    t.textContent = `💊 ${m.name}${m.amount ? " · " + m.amount : ""} · every ${m.hours}h`;
+    const g = document.createElement("span"); g.style.display = "flex"; g.style.gap = "6px";
+    const eb = btn("Edit", () => medDialog(m)), db_ = btn("Delete", () => {
+      if (confirm(`Delete ${m.name}? Doses already logged stay in the history.`)) del("meds", m.id);
+    });
+    [eb, db_].forEach(b => { b.style.cssText = "border:0;border-radius:8px;padding:6px 10px;background:var(--line);color:var(--ink);font-size:13px"; });
+    g.append(eb, db_); r.append(t, g); MD.appendChild(r);
+  });
 
   // next dose
   const mine = entries.filter(e => e.kid === kidSel).sort((a,b) => b.at - a.at);
