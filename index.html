@@ -57,7 +57,7 @@ svg text{fill:var(--mut);font-size:10px}
 <button class="wide pri" id="go">Open</button>
 <div id="lockmsg" class="small" style="margin-top:8px">Pick a passcode the first time (8+ characters). Both phones use the same one.</div></div></div>
 
-<header><h1>✨ Sick Day Log</h1><div id="status">Loading…</div>
+<header><h1>✨ Sick Day Log<span id="hdrName" style="font-weight:400;opacity:.85"></span></h1><div id="status">Loading…</div>
 <select id="kid"></select>
 <div id="illbar"></div></header>
 
@@ -81,7 +81,8 @@ svg text{fill:var(--mut);font-size:10px}
 </section>
 
 <section id="pg-setup" hidden>
-<div class="card"><h2>Setup</h2>
+<div class="card"><h2>Settings</h2>
+<label>Child</label><select id="kid2"></select>
 <button class="wide" id="addKid">+ Add child</button>
 <button class="wide" id="addMed">+ Add medicine (scan label or type)</button>
 <div id="meds" class="small" style="margin-top:8px"></div>
@@ -93,7 +94,7 @@ svg text{fill:var(--mut);font-size:10px}
 </div>
 </section>
 </main>
-<nav id="tabs"><button data-p="home" class="on">🏠<span>Today</span></button><button data-p="hist">📚<span>Past illnesses</span></button><button data-p="setup">⚙️<span>Setup</span></button></nav>
+<nav id="tabs"><button data-p="home" class="on">🏠<span>Today</span></button><button data-p="hist">📚<span>Past illnesses</span></button><button data-p="setup">⚙️<span>Settings</span></button></nav>
 
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
 <div id="report"></div>
@@ -135,6 +136,7 @@ let code = LS.get("code"), who = LS.get("who"), kidSel = LS.get("kid");
 let kids=[], meds=[], ills=[], entries=[], unsubs=[];
 $("#who").value = who;
 $("#who").onchange = e => { who = e.target.value; LS.set("who", who); };
+$("#kid2").onchange = e => { kidSel = e.target.value; LS.set("kid", kidSel); render(); };
 $("#kid").onchange = e => { kidSel = e.target.value; LS.set("kid", kidSel); render(); };
 
 const famPath = (c=code) => "families/f_" + c;
@@ -173,10 +175,13 @@ const entriesFor = ill => entries.filter(e => e.ill === ill.id).sort((a,b) => a.
 // ---------- render ----------
 function render() {
   const ks = $("#kid"); ks.innerHTML = "";
-  if (!kids.length) ks.innerHTML = '<option value="">Add a child in Setup ↓</option>';
+  if (!kids.length) ks.innerHTML = '<option value="">Add a child in Settings</option>';
   kids.forEach(k => { const o = document.createElement("option"); o.value = k.id; o.textContent = k.name; ks.appendChild(o); });
   if (!kids.find(k => k.id === kidSel) && kids[0]) { kidSel = kids[0].id; LS.set("kid", kidSel); }
   ks.value = kidSel;
+  ks.hidden = kids.length <= 1;
+  const k2 = $("#kid2"); k2.innerHTML = ks.innerHTML; k2.value = kidSel;
+  $("#hdrName").textContent = kidName() ? " · " + kidName() : "";
 
   // illness bar
   const ai = activeIll(), bar = $("#illbar"); bar.innerHTML = "";
@@ -292,7 +297,7 @@ function dialog(html, onSave, saveLabel = "Save") {
   return f;
 }
 const timeField = () => `<label>When</label><input type="datetime-local" name="at" value="${nowLocal()}">`;
-const need = () => { if (!kidSel) { alert("Add a child first on the Setup tab."); return false; } return true; };
+const need = () => { if (!kidSel) { alert("Add a child first on the Settings tab."); return false; } return true; };
 
 function startIll() {
   if (!need()) return;
@@ -319,7 +324,7 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
   if (!code) return; if (!need()) return;
   const k = b.dataset.k; let html = "";
   if (k === "med") {
-    if (!meds.length) return alert("Add a medicine first on the Setup tab.");
+    if (!meds.length) return alert("Add a medicine first on the Settings tab.");
     html = `<label>Medicine</label><select name="med">${meds.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select>
       <label>Amount given</label><input name="amt" placeholder="e.g. 5 mL">`;
   }
