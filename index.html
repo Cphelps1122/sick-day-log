@@ -23,7 +23,7 @@ main{padding:12px;max-width:600px;margin:auto;padding-bottom:calc(90px + env(saf
 #tabs button.on{color:var(--acc);background:var(--bg)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 2px 10px #5b3cc41a;padding:12px;margin-bottom:12px}
 h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
-.btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .btns button{padding:14px 4px;border-radius:18px;border:0;background:linear-gradient(180deg,#ffe07a,#ffbf3c);box-shadow:0 3px 0 #d99a1a;color:#1d1b2e;font-weight:600;font-size:14px}
 .next{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.next:first-child{border:0}
 .ok{color:var(--ok);font-weight:600}.wait{color:var(--wait);font-weight:600}
@@ -65,7 +65,8 @@ svg text{fill:var(--mut);font-size:10px}
 <section id="pg-home">
 <div class="card"><h2>Log</h2><div class="btns">
 <button data-k="med">💊<br>Dose</button><button data-k="temp">🌡️<br>Temp</button>
-<button data-k="sym">🤧<br>Symptom</button><button data-k="note">📝<br>Note</button><button id="napBtn">😴<br>Nap</button></div>
+<button data-k="sym">🤧<br>Symptom</button><button data-k="note">📝<br>Note</button><button data-k="fluid">💧<br>Drink</button><button data-k="diaper">🧷<br>Diaper</button><button id="napBtn">😴<br>Nap</button><button data-k="photo">📷<br>Photo</button></div>
+<div id="today" class="small" style="margin-top:6px"></div>
 <div id="napStatus" class="small" style="margin-top:8px"></div></div>
 
 <div class="card"><h2>Next dose window</h2><div id="next"></div>
@@ -83,6 +84,8 @@ svg text{fill:var(--mut);font-size:10px}
 <section id="pg-setup" hidden>
 <div class="card"><h2>Settings</h2>
 <label>Child</label><select id="kid2"></select>
+<div id="kidInfo" class="small" style="margin-top:8px"></div>
+<button class="wide" id="editKid">✏️ Edit child info (weight, allergies, doctor)</button>
 <button class="wide" id="addKid">+ Add child</button>
 <button class="wide" id="addMed">+ Add medicine (scan label or type)</button>
 <div id="meds" class="small" style="margin-top:8px"></div>
@@ -101,7 +104,7 @@ svg text{fill:var(--mut);font-size:10px}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, writeBatch, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, getDoc, onSnapshot, getDocs, writeBatch, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js";
 
@@ -129,8 +132,8 @@ const fmtT = t => new Date(t).toLocaleTimeString([], {hour:"numeric",minute:"2-d
 const fmtD = t => new Date(t).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"});
 const nowLocal = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
 const SYM = ["Fever","Cough","Runny nose","Congestion","Vomiting","Diarrhea","Rash","Sore throat","Ear pain","Tired","Fussy","Not eating"];
-const ICON = {med:"💊",temp:"🌡️",sym:"🤧",note:"📝",nap:"😴",wake:"☀️"};
-const COLLS = ["kids","meds","ills","entries","tokens"];
+const ICON = {med:"💊",temp:"🌡️",sym:"🤧",note:"📝",nap:"😴",wake:"☀️",fluid:"💧",diaper:"🧷"};
+const COLLS = ["kids","meds","ills","entries","tokens","photos"];
 
 let code = LS.get("code"), who = LS.get("who"), kidSel = LS.get("kid");
 let kids=[], meds=[], ills=[], entries=[], unsubs=[];
@@ -170,6 +173,35 @@ const activeIll = () => ills.filter(i => i.kid === kidSel && !i.end).sort((a,b) 
 const medById = id => meds.find(m => m.id === id);
 const activeNap = () => entries.filter(e => e.kid === kidSel && e.k === "nap" && !e.end).sort((a,b) => b.at - a.at)[0];
 const dur = ms => { const m = Math.max(0, Math.round(ms / 6e4)); return (m >= 60 ? Math.floor(m/60) + "h " : "") + (m % 60) + "m"; };
+const count24 = id => entries.filter(e => e.kid === kidSel && e.k === "med" && e.med === id && Date.now() - e.at < 864e5).length;
+function courseStatus(m) {
+  if (!m.courseDays) return null;
+  const ds = entries.filter(e => e.kid === kidSel && e.k === "med" && e.med === m.id).sort((a,b) => a.at - b.at);
+  if (!ds.length) return null;
+  let st = 0; for (let i = 1; i < ds.length; i++) if (ds[i].at - ds[i-1].at > 3 * 864e5) st = i;
+  const run = ds.slice(st), total = Math.round(m.courseDays * 24 / m.hours);
+  return { day: Math.min(m.courseDays, Math.floor((Date.now() - run[0].at) / 864e5) + 1), left: Math.max(0, total - run.length), done: run.length >= total };
+}
+const overMax = (m, extra = 1) => m.maxPerDay && count24(m.id) + extra > m.maxPerDay
+  ? confirm(`${m.name}: ${count24(m.id)} doses logged in the last 24 hours. The label max you saved is ${m.maxPerDay} per day.\n\nCheck with your doctor or pharmacist before giving more. Log it anyway?`) : true;
+function giveAgain(m, last) {
+  if (!overMax(m)) return;
+  const amt = (last.text.split(" · ")[1]) || m.amount || "";
+  if (!confirm(`Log ${m.name}${amt ? " " + amt : ""} given now?`)) return;
+  const ai = activeIll(), e = { id: uid(), k: "med", kid: kidSel, ill: ai ? ai.id : "", text: m.name + (amt ? " · " + amt : ""), by: who, at: Date.now(), med: m.id };
+  put("entries", e); scheduleReminder(e);
+}
+async function compress(file, max = 900) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = img.width * s; c.height = img.height * s; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", .6);
+}
+async function showPhoto(id) {
+  const snap = await getDoc(doc(fs, famPath(), "photos", id)); if (!snap.exists()) return alert("Photo not found.");
+  const f = $("#frm"); f.innerHTML = `<img style="width:100%;border-radius:10px"><div class="row"><button value="c">Close</button></div>`;
+  f.querySelector("img").src = snap.data().data; $("#dlg").returnValue = ""; $("#dlg").showModal(); $("#dlg").onclose = null;
+}
 const entriesFor = ill => entries.filter(e => e.ill === ill.id).sort((a,b) => a.at - b.at);
 
 // ---------- render ----------
@@ -220,17 +252,32 @@ function render() {
   const N = $("#next"); N.innerHTML = ""; let any = false;
   meds.forEach(m => {
     const last = mine.find(e => e.k === "med" && e.med === m.id); if (!last) return;
-    if (Date.now() - last.at > 3 * 864e5) return;
+    const cs = courseStatus(m);
+    if (Date.now() - last.at > 3 * 864e5 && !(cs && !cs.done)) return;
     any = true;
     const open = last.at + m.hours * 36e5, left = open - Date.now();
-    const d = document.createElement("div"); d.className = "next";
+    const d = document.createElement("div"); d.className = "next"; d.style.flexWrap = "wrap";
     const a = document.createElement("span"); a.textContent = m.name + " · last " + fmtT(last.at);
     const c = document.createElement("span"); c.className = left <= 0 ? "ok" : "wait";
     const h = Math.floor(left / 36e5), mi = Math.ceil(left % 36e5 / 6e4);
     c.textContent = left <= 0 ? "Window open" : `Opens ${fmtT(open)} (${h ? h + "h " : ""}${mi}m)`;
-    d.append(a, c); N.appendChild(d);
+    const sub = document.createElement("div"); sub.className = "t"; sub.style.width = "100%";
+    const n24 = count24(m.id);
+    sub.textContent = `${n24} in last 24h` + (m.maxPerDay ? ` (label max ${m.maxPerDay})` : "") + (cs ? (cs.done ? " · ✅ Course complete" : ` · Day ${cs.day} of ${m.courseDays}, ${cs.left} doses left`) : "");
+    if (m.maxPerDay && n24 >= m.maxPerDay) sub.style.color = "var(--bad)";
+    const again = btn("Give again", () => giveAgain(m, last)); again.style.cssText = "border:0;border-radius:8px;padding:6px 10px;background:var(--yel);color:#1d1b2e;font-weight:600;font-size:13px;margin-top:4px";
+    d.append(a, c, sub, again); N.appendChild(d);
   });
   if (!any) N.innerHTML = '<div class="small">No recent doses.</div>';
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const td = mine.filter(e => e.at >= t0.getTime());
+  const fl = td.filter(e => e.k === "fluid").length, dw = td.filter(e => e.k === "diaper" && /wet|both/i.test(e.text)).length, dd = td.filter(e => e.k === "diaper" && /dirty|both/i.test(e.text)).length;
+  $("#today").textContent = (fl || dw || dd) ? `Today: 💧 ${fl} drink${fl === 1 ? "" : "s"} · 🧷 ${dw} wet · ${dd} dirty` : "";
+  const ki = kids.find(k => k.id === kidSel) || {}, KI = $("#kidInfo"); KI.innerHTML = "";
+  [["⚖️ Weight", ki.weight ? ki.weight + (ki.weightDate ? " (as of " + ki.weightDate + ")" : "") : ""], ["⚠️ Allergies", ki.allergies], ["🩺 Doctor", ki.doctor], ["📞 Doctor phone", ki.doctorPhone], ["💊 Pharmacy", ki.pharmacy], ["📞 Pharmacy phone", ki.pharmacyPhone]].forEach(([l, v]) => {
+    if (!v) return; const r = document.createElement("div"); r.style.cssText = "font-size:14px;color:var(--ink);padding:2px 0";
+    if (/phone/i.test(l)) { const aa = document.createElement("a"); aa.href = "tel:" + String(v).replace(/[^\d+]/g, ""); aa.textContent = v; r.append(l + ": ", aa); } else r.textContent = l + ": " + v;
+    KI.appendChild(r); });
 
   // chart + history: current illness, else last 3 days
   const scope = ai ? entriesFor(ai) : mine.filter(e => Date.now() - e.at < 3 * 864e5).sort((a,b) => a.at - b.at);
@@ -263,11 +310,25 @@ setInterval(render, 60e3);
 function btn(text, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.onclick = fn; if (cls) b.className = cls; return b; }
 function entryRow(e) {
   const d = document.createElement("div"); d.className = "entry";
-  d.innerHTML = `<div class="ico">${ICON[e.k] || "•"}</div><div><div class="m"></div><div class="t"></div></div><button class="x" type="button">✕</button>`;
-  d.querySelector(".m").textContent = e.text;
-  d.querySelector(".t").textContent = fmt(e.at) + (e.by ? " · " + e.by : "");
-  d.querySelector(".x").onclick = () => { if (confirm("Delete this entry?")) del("entries", e.id); };
+  d.innerHTML = `<div class="ico">${ICON[e.k] || "•"}</div><div style="flex:1"><div class="m"></div><div class="t"></div></div><button class="x" type="button">✕</button>`;
+  d.querySelector(".m").textContent = e.text + (e.photo ? " 📷" : "");
+  d.querySelector(".t").textContent = fmt(e.at) + (e.by ? " · " + e.by : "") + " · tap to edit";
+  d.children[1].onclick = () => editEntry(e);
+  d.querySelector(".x").onclick = () => { if (confirm("Delete this entry?")) { del("entries", e.id); if (e.photo) del("photos", e.photo); } };
   return d;
+}
+function editEntry(e) {
+  const local = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const f = dialog(`<label>Edit ${esc(e.k === "med" ? "dose" : e.k)}</label>
+    ${e.k === "temp" ? `<label>Temperature (°F)</label><input name="temp" inputmode="decimal" value="${esc(e.temp)}">` : ""}
+    <label>Details</label><textarea name="text" rows="2">${esc(e.text)}</textarea>
+    <label>When</label><input type="datetime-local" name="at" value="${local(e.at)}">
+    ${e.photo ? `<button type="button" class="wide" id="vp">📷 View photo</button>` : ""}`, fd => {
+    const n = { ...e, text: fd.get("text").trim() || e.text, at: new Date(fd.get("at")).getTime() || e.at };
+    if (e.k === "temp") { const t = parseFloat(fd.get("temp")); if (t) { n.temp = t; n.text = n.text.replace(/^[\d.]+°F/, t + "°F"); } }
+    put("entries", n);
+  });
+  const vp = f.querySelector("#vp"); if (vp) vp.onclick = () => { $("#dlg").close(); showPhoto(e.photo); };
 }
 
 function chartSVG(temps, doses, W = 340, H = 160) {
@@ -332,14 +393,26 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
     <label>How taken</label><select name="how"><option>Forehead</option><option>Ear</option><option>Armpit</option><option>Oral</option><option>Rectal</option></select>`;
   if (k === "sym") html = `<label>Symptoms</label><div class="chips">${SYM.map(s => `<label><input type="checkbox" name="s" value="${s}">${s}</label>`).join("")}</div><label>Other</label><input name="other">`;
   if (k === "note") html = `<label>Note</label><textarea name="note" rows="3"></textarea>`;
+  if (k === "fluid") html = `<label>What did they drink?</label><div class="chips">${["Water","Milk","Pedialyte","Juice","Formula","Breast milk","Popsicle"].map(s => `<label><input type="radio" name="what" value="${s}">${s}</label>`).join("")}</div><label>Amount (optional)</label><input name="amt" placeholder="e.g. 4 oz, half a cup">`;
+  if (k === "diaper") html = `<label>Diaper / bathroom</label><div class="chips">${["Wet","Dirty","Both","Dry"].map(s => `<label><input type="radio" name="what" value="${s}">${s}</label>`).join("")}</div><label>Notes (optional)</label><input name="amt" placeholder="e.g. diarrhea, very dark">`;
+  if (k === "photo") html = `<label>Photo</label><input type="file" name="ph" accept="image/*" capture="environment"><label>What is it?</label><input name="note" placeholder="e.g. rash on arm">`;
   const ai = activeIll();
   html += timeField() + (ai ? `<div class="small" style="margin-top:8px">Saved under: ${esc(ai.name)}</div>` : `<div class="small" style="margin-top:8px">Tip: start an illness up top to group everything together.</div>`);
   const f = dialog(html, fd => {
     let text = "", extra = {};
+    if (k === "med" && !overMax(medById(fd.get("med")))) return;
     if (k === "med") { const m = medById(fd.get("med")); const amt = fd.get("amt") || m.amount || ""; text = m.name + (amt ? " · " + amt : ""); extra.med = m.id; }
     if (k === "temp") { const t = parseFloat(fd.get("temp")); if (!t) return; text = t + "°F · " + fd.get("how"); extra.temp = t; }
     if (k === "sym") { const s = fd.getAll("s"); if (fd.get("other")) s.push(fd.get("other")); if (!s.length) return; text = s.join(", "); }
     if (k === "note") { if (!fd.get("note")) return; text = fd.get("note"); }
+    if (k === "fluid" || k === "diaper") { const w = fd.get("what"); if (!w) return; text = w + (fd.get("amt") ? " · " + fd.get("amt") : ""); }
+    if (k === "photo") { const file = fd.get("ph"); if (!file || !file.size) return;
+      const pid = uid(), at = new Date(fd.get("at")).getTime() || Date.now();
+      $("#status").textContent = "Saving photo…";
+      compress(file).then(data => setDoc(doc(fs, famPath(), "photos", pid), { id: pid, data }))
+        .then(() => put("entries", { id: uid(), k: "note", kid: kidSel, ill: ai ? ai.id : "", text: "Photo" + (fd.get("note") ? ": " + fd.get("note") : ""), photo: pid, by: who, at }))
+        .catch(err => alert("Couldn't save photo: " + err.message));
+      return; }
     const e = { id: uid(), k, kid: kidSel, ill: ai ? ai.id : "", text, by: who, at: new Date(fd.get("at")).getTime() || Date.now(), ...extra };
     put("entries", e);
     if (k === "med") scheduleReminder(e);
@@ -371,6 +444,11 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   ["home","hist","setup"].forEach(p => $("#pg-" + p).hidden = p !== b.dataset.p);
   window.scrollTo(0, 0);
 });
+$("#editKid").onclick = () => { const k = kids.find(x => x.id === kidSel); if (!k) return alert("Add a child first.");
+  const F = [["name","Name"],["weight","Weight (e.g. 32 lb)"],["weightDate","Weighed on (e.g. Dec 2026 checkup)"],["allergies","Allergies"],["doctor","Pediatrician"],["doctorPhone","Doctor phone"],["pharmacy","Pharmacy"],["pharmacyPhone","Pharmacy phone"]];
+  dialog(F.map(([n, l]) => `<label>${l}</label><input name="${n}" value="${esc(k[n] || "")}"${/Phone/.test(n) ? ' type="tel"' : ""}>`).join(""), fd => {
+    const o = { ...k }; F.forEach(([n]) => o[n] = (fd.get(n) || "").trim()); if (!o.name) o.name = k.name; put("kids", o); });
+};
 $("#addKid").onclick = () => { if (!code) return;
   dialog(`<label>Child's name</label><input name="n">`, fd => { const n = fd.get("n").trim(); if (!n) return; const k = { id: uid(), name: n }; kidSel = k.id; LS.set("kid", kidSel); put("kids", k); }); };
 
@@ -383,10 +461,12 @@ function medDialog(m = {}) {
     <label>Medicine name</label><input name="n" value="${esc(m.name || "")}" placeholder="e.g. Amoxicillin 400mg/5mL">
     <label>Amount per dose</label><input name="amt" value="${esc(m.amount || "")}" placeholder="e.g. 5 mL">
     <label>Hours between doses</label><input name="h" inputmode="decimal" value="${esc(m.hours || "")}" placeholder="e.g. 12">
+    <label>Max doses in 24 hours (from the label, optional)</label><input name="max" inputmode="numeric" value="${esc(m.maxPerDay || "")}" placeholder="e.g. 5">
+    <label>Course length in days (antibiotics etc., optional)</label><input name="days" inputmode="numeric" value="${esc(m.courseDays || "")}" placeholder="e.g. 10">
     <label>Label directions / notes</label><textarea name="notes" rows="3">${esc(m.notes || "")}</textarea>
     <div class="warn">Always check these against the label or your doctor's instructions before saving.</div>`,
     fd => { const n = fd.get("n").trim(), h = parseFloat(fd.get("h")); if (!n || !h) return alert("Name and hours between doses are needed.");
-      put("meds", { id: m.id || uid(), name: n, amount: fd.get("amt"), hours: h, notes: fd.get("notes") }); });
+      put("meds", { id: m.id || uid(), name: n, amount: fd.get("amt"), hours: h, notes: fd.get("notes"), maxPerDay: parseInt(fd.get("max")) || 0, courseDays: parseInt(fd.get("days")) || 0 }); });
   f.querySelector("#scan").onclick = () => f.querySelector("#photo").click();
   f.querySelector("#photo").onchange = async ev => {
     const file = ev.target.files[0]; if (!file) return;
@@ -470,6 +550,7 @@ function report(ill) {
   const rows = (list, cols) => `<table><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>${list.map(e => `<tr>${cols.map(c => `<td>${esc(c[1](e))}</td>`).join("")}</tr>`).join("")}</table>`;
   R.innerHTML = `<div class="bar"><button id="pr">Print / Save PDF</button><button id="cl">Close</button></div>
   <h1>${esc(kid)} — ${esc(ill.name)}</h1>
+  ${(() => { const k = kids.find(x => x.id === ill.kid) || {}; return [k.weight && "Weight: " + esc(k.weight) + (k.weightDate ? " (" + esc(k.weightDate) + ")" : ""), k.allergies && "Allergies: " + esc(k.allergies)].filter(Boolean).map(x => `<div>${x}</div>`).join(""); })()}
   <div>${fmt(ill.start)} → ${ill.end ? fmt(ill.end) : "ongoing"}${tv.length ? ` · Peak temp ${Math.max(...tv)}°F` : ""} · ${doses.length} doses logged</div>
   ${ill.notes ? `<h3>Notes</h3><div>${esc(ill.notes)}</div>` : ""}
   <h3>Temperature</h3>${chartSVG(temps, doses, 520, 200)}
@@ -477,6 +558,7 @@ function report(ill) {
   <h3>Dose log</h3>${doses.length ? rows(doses, [["Time", e => fmt(e.at)], ["Given", e => e.text], ["By", e => e.by || ""]]) : "<div>None</div>"}
   <h3>Temperatures</h3>${temps.length ? rows(temps, [["Time", e => fmt(e.at)], ["Reading", e => e.text]]) : "<div>None</div>"}
   <h3>Symptoms</h3>${syms.length ? rows(syms, [["Time", e => fmt(e.at)], ["Symptoms", e => e.text]]) : "<div>None</div>"}
+  ${es.some(e => e.k === "fluid" || e.k === "diaper") ? `<h3>Fluids &amp; diapers</h3>${rows(es.filter(e => e.k === "fluid" || e.k === "diaper"), [["Time", e => fmt(e.at)], ["Type", e => e.k === "fluid" ? "Drink" : "Diaper"], ["Details", e => e.text]])}` : ""}
   ${es.some(e => e.k === "nap") ? `<h3>Sleep</h3>${rows(es.filter(e => e.k === "nap"), [["Down", e => fmt(e.at)], ["Sleep", e => e.text]])}` : ""}
   ${notes.length ? `<h3>Notes</h3>${rows(notes, [["Time", e => fmt(e.at)], ["Note", e => e.text]])}` : ""}
   <div style="font-size:11px;color:#666;margin-top:16px">Parent-kept log from Sick Day Log. Printed ${fmt(Date.now())}.</div>`;

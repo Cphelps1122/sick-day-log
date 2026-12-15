@@ -2,7 +2,7 @@ rules_version = "2";
 service cloud.firestore {
   match /databases/{database}/documents {
     match /families/{fam}/{coll}/{doc} {
-      allow read, write: if coll in ["kids", "meds", "ills", "entries", "tokens"];
+      allow read, write: if coll in ["kids", "meds", "ills", "entries", "tokens", "photos"];
     }
     match /reminders/{id} {
       allow read: if false;
