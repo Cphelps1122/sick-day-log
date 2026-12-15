@@ -16,7 +16,11 @@ header h1{margin:0;font-size:20px}#status{font-size:12px;opacity:.85}
 header select{margin-top:8px;width:100%;font-size:16px;padding:8px;border-radius:10px;border:0}
 #illbar{margin-top:8px;background:rgba(255,255,255,.15);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px}
 #illbar b{flex:1}#illbar button{background:var(--yel);color:#1d1b2e;border:0;border-radius:8px;padding:6px 10px;font-weight:600;font-size:14px}
-main{padding:12px;max-width:600px;margin:auto;padding-bottom:40px}
+main{padding:12px;max-width:600px;margin:auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:3}
+#tabs button{flex:1;border:0;background:none;color:var(--mut);font-size:22px;padding:4px;border-radius:12px}
+#tabs button span{display:block;font-size:11px;font-weight:600}
+#tabs button.on{color:var(--acc);background:var(--bg)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 2px 10px #5b3cc41a;padding:12px;margin-bottom:12px}
 h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -58,6 +62,7 @@ svg text{fill:var(--mut);font-size:10px}
 <div id="illbar"></div></header>
 
 <main>
+<section id="pg-home">
 <div class="card"><h2>Log</h2><div class="btns">
 <button data-k="med">💊<br>Dose</button><button data-k="temp">🌡️<br>Temp</button>
 <button data-k="sym">🤧<br>Symptom</button><button data-k="note">📝<br>Note</button><button id="napBtn">😴<br>Nap</button></div>
@@ -70,8 +75,12 @@ svg text{fill:var(--mut);font-size:10px}
 
 <div class="card"><h2 id="histTitle">History</h2><div id="list"></div></div>
 
+</section>
+<section id="pg-hist" hidden>
 <div class="card"><h2>Past illnesses</h2><div id="ills"></div></div>
+</section>
 
+<section id="pg-setup" hidden>
 <div class="card"><h2>Setup</h2>
 <button class="wide" id="addKid">+ Add child</button>
 <button class="wide" id="addMed">+ Add medicine (scan label or type)</button>
@@ -82,7 +91,9 @@ svg text{fill:var(--mut);font-size:10px}
 <button class="wide" id="chgCode">🔑 Change passcode</button>
 <button class="wide" id="logout">Lock this phone</button>
 </div>
+</section>
 </main>
+<nav id="tabs"><button data-p="home" class="on">🏠<span>Today</span></button><button data-p="hist">📚<span>Past illnesses</span></button><button data-p="setup">⚙️<span>Setup</span></button></nav>
 
 <dialog id="dlg"><form method="dialog" id="frm"></form></dialog>
 <div id="report"></div>
@@ -281,7 +292,7 @@ function dialog(html, onSave, saveLabel = "Save") {
   return f;
 }
 const timeField = () => `<label>When</label><input type="datetime-local" name="at" value="${nowLocal()}">`;
-const need = () => { if (!kidSel) { alert("Add a child first (Setup)."); return false; } return true; };
+const need = () => { if (!kidSel) { alert("Add a child first on the Setup tab."); return false; } return true; };
 
 function startIll() {
   if (!need()) return;
@@ -308,7 +319,7 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
   if (!code) return; if (!need()) return;
   const k = b.dataset.k; let html = "";
   if (k === "med") {
-    if (!meds.length) return alert("Add a medicine first (Setup).");
+    if (!meds.length) return alert("Add a medicine first on the Setup tab.");
     html = `<label>Medicine</label><select name="med">${meds.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select>
       <label>Amount given</label><input name="amt" placeholder="e.g. 5 mL">`;
   }
@@ -350,6 +361,11 @@ $("#napBtn").onclick = () => {
     }, "Awake");
   }
 };
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["home","hist","setup"].forEach(p => $("#pg-" + p).hidden = p !== b.dataset.p);
+  window.scrollTo(0, 0);
+});
 $("#addKid").onclick = () => { if (!code) return;
   dialog(`<label>Child's name</label><input name="n">`, fd => { const n = fd.get("n").trim(); if (!n) return; const k = { id: uid(), name: n }; kidSel = k.id; LS.set("kid", kidSel); put("kids", k); }); };
 
