@@ -19,7 +19,7 @@ header select{margin-top:8px;width:100%;font-size:16px;padding:8px;border-radius
 main{padding:12px;max-width:600px;margin:auto;padding-bottom:40px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 2px 10px #5b3cc41a;padding:12px;margin-bottom:12px}
 h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
-.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .btns button{padding:14px 4px;border-radius:18px;border:0;background:linear-gradient(180deg,#ffe07a,#ffbf3c);box-shadow:0 3px 0 #d99a1a;color:#1d1b2e;font-weight:600;font-size:14px}
 .next{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.next:first-child{border:0}
 .ok{color:var(--ok);font-weight:600}.wait{color:var(--wait);font-weight:600}
@@ -60,7 +60,8 @@ svg text{fill:var(--mut);font-size:10px}
 <main>
 <div class="card"><h2>Log</h2><div class="btns">
 <button data-k="med">💊<br>Dose</button><button data-k="temp">🌡️<br>Temp</button>
-<button data-k="sym">🤧<br>Symptom</button><button data-k="note">📝<br>Note</button></div></div>
+<button data-k="sym">🤧<br>Symptom</button><button data-k="note">📝<br>Note</button><button id="napBtn">😴<br>Nap</button></div>
+<div id="napStatus" class="small" style="margin-top:8px"></div></div>
 
 <div class="card"><h2>Next dose window</h2><div id="next"></div>
 <div class="small" style="margin-top:8px">Based on the hours between doses you saved from the label or your doctor.</div></div>
@@ -116,7 +117,7 @@ const fmtT = t => new Date(t).toLocaleTimeString([], {hour:"numeric",minute:"2-d
 const fmtD = t => new Date(t).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"});
 const nowLocal = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
 const SYM = ["Fever","Cough","Runny nose","Congestion","Vomiting","Diarrhea","Rash","Sore throat","Ear pain","Tired","Fussy","Not eating"];
-const ICON = {med:"💊",temp:"🌡️",sym:"🤧",note:"📝"};
+const ICON = {med:"💊",temp:"🌡️",sym:"🤧",note:"📝",nap:"😴",wake:"☀️"};
 const COLLS = ["kids","meds","ills","entries","tokens"];
 
 let code = LS.get("code"), who = LS.get("who"), kidSel = LS.get("kid");
@@ -154,6 +155,8 @@ if (code) start();
 const kidName = () => (kids.find(k => k.id === kidSel) || {}).name || "";
 const activeIll = () => ills.filter(i => i.kid === kidSel && !i.end).sort((a,b) => b.start - a.start)[0];
 const medById = id => meds.find(m => m.id === id);
+const activeNap = () => entries.filter(e => e.kid === kidSel && e.k === "nap" && !e.end).sort((a,b) => b.at - a.at)[0];
+const dur = ms => { const m = Math.max(0, Math.round(ms / 6e4)); return (m >= 60 ? Math.floor(m/60) + "h " : "") + (m % 60) + "m"; };
 const entriesFor = ill => entries.filter(e => e.ill === ill.id).sort((a,b) => a.at - b.at);
 
 // ---------- render ----------
@@ -188,6 +191,13 @@ function render() {
     [eb, db_].forEach(b => { b.style.cssText = "border:0;border-radius:8px;padding:6px 10px;background:var(--line);color:var(--ink);font-size:13px"; });
     g.append(eb, db_); r.append(t, g); MD.appendChild(r);
   });
+
+  // nap status
+  const nap = activeNap(), nb = $("#napBtn"), ns = $("#napStatus");
+  if (nap) { const m = Math.round((Date.now() - nap.at) / 6e4);
+    nb.innerHTML = "☀️<br>Awake"; ns.textContent = `😴 Asleep since ${fmtT(nap.at)} (${m >= 60 ? Math.floor(m/60) + "h " : ""}${m % 60}m)${nap.by ? " · " + nap.by : ""}`; }
+  else { nb.innerHTML = "😴<br>Nap"; const lw = entries.filter(e => e.kid === kidSel && e.k === "wake").sort((a,b) => b.at - a.at)[0];
+    ns.textContent = lw ? `Last woke ${fmt(lw.at)}` : ""; }
 
   // next dose
   const mine = entries.filter(e => e.kid === kidSel).sort((a,b) => b.at - a.at);
@@ -294,7 +304,7 @@ function endIll(ill) {
   }, "End illness");
 }
 
-document.querySelectorAll(".btns button").forEach(b => b.onclick = () => {
+document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () => {
   if (!code) return; if (!need()) return;
   const k = b.dataset.k; let html = "";
   if (k === "med") {
@@ -325,6 +335,21 @@ document.querySelectorAll(".btns button").forEach(b => b.onclick = () => {
   }
 });
 
+$("#napBtn").onclick = () => {
+  if (!code) return; if (!need()) return;
+  const nap = activeNap(), ai = activeIll();
+  if (!nap) {
+    dialog(`<label>Went down for a nap / sleep</label>` + timeField(), fd => {
+      put("entries", { id: uid(), k: "nap", kid: kidSel, ill: ai ? ai.id : "", text: "Went down to sleep", by: who, at: new Date(fd.get("at")).getTime() || Date.now(), end: 0 });
+    }, "Asleep");
+  } else {
+    dialog(`<label>Woke up (asleep since ${fmtT(nap.at)})</label>` + timeField(), fd => {
+      const at = new Date(fd.get("at")).getTime() || Date.now(), d = dur(at - nap.at);
+      put("entries", { ...nap, end: at, text: `Slept ${d} (${fmtT(nap.at)}–${fmtT(at)})` });
+      put("entries", { id: uid(), k: "wake", kid: kidSel, ill: nap.ill || "", text: `Woke up after ${d}`, by: who, at });
+    }, "Awake");
+  }
+};
 $("#addKid").onclick = () => { if (!code) return;
   dialog(`<label>Child's name</label><input name="n">`, fd => { const n = fd.get("n").trim(); if (!n) return; const k = { id: uid(), name: n }; kidSel = k.id; LS.set("kid", kidSel); put("kids", k); }); };
 
@@ -431,6 +456,7 @@ function report(ill) {
   <h3>Dose log</h3>${doses.length ? rows(doses, [["Time", e => fmt(e.at)], ["Given", e => e.text], ["By", e => e.by || ""]]) : "<div>None</div>"}
   <h3>Temperatures</h3>${temps.length ? rows(temps, [["Time", e => fmt(e.at)], ["Reading", e => e.text]]) : "<div>None</div>"}
   <h3>Symptoms</h3>${syms.length ? rows(syms, [["Time", e => fmt(e.at)], ["Symptoms", e => e.text]]) : "<div>None</div>"}
+  ${es.some(e => e.k === "nap") ? `<h3>Sleep</h3>${rows(es.filter(e => e.k === "nap"), [["Down", e => fmt(e.at)], ["Sleep", e => e.text]])}` : ""}
   ${notes.length ? `<h3>Notes</h3>${rows(notes, [["Time", e => fmt(e.at)], ["Note", e => e.text]])}` : ""}
   <div style="font-size:11px;color:#666;margin-top:16px">Parent-kept log from Sick Day Log. Printed ${fmt(Date.now())}.</div>`;
   R.style.display = "block";

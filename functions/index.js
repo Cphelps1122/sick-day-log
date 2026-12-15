@@ -30,7 +30,7 @@ exports.sendDoseReminders = onSchedule({ schedule: "every 1 minutes", timeZone: 
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 exports.tempAlert = onDocumentCreated("families/{fam}/entries/{id}", async (event) => {
   const e = event.data && event.data.data();
-  if (!e || (e.k !== "temp" && e.k !== "med")) return;
+  if (!e || !["temp", "med", "nap", "wake"].includes(e.k)) return;
   if (Date.now() - (e.at || 0) > 3 * 3600e3) return; // skip back-dated entries
   const fam = event.params.fam;
   const kid = (await db.doc(`families/${fam}/kids/${e.kid}`).get()).data() || {};
@@ -41,7 +41,10 @@ exports.tempAlert = onDocumentCreated("families/{fam}/entries/{id}", async (even
   const res = await getMessaging().sendEachForMulticast({
     tokens: docs.map(d => d.data().token),
     notification: {
-      title: e.k === "med" ? `💊 ${kid.name || ""}: ${e.text} given` : `🌡️ ${kid.name || "Temp"}: ${e.text}${t >= 100.4 ? " 🔥" : ""}`,
+      title: e.k === "med" ? `💊 ${kid.name || ""}: ${e.text} given`
+        : e.k === "nap" ? `😴 ${kid.name || ""} is asleep`
+        : e.k === "wake" ? `☀️ ${kid.name || ""}: ${e.text}`
+        : `🌡️ ${kid.name || "Temp"}: ${e.text}${t >= 100.4 ? " 🔥" : ""}`,
       body: `Logged${e.by ? " by " + e.by : ""}.`
     },
     webpush: { fcmOptions: { link: "https://cphelps1122.github.io/sick-day-log/" } }
