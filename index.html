@@ -39,6 +39,7 @@ input,select,textarea{width:100%;font-size:16px;padding:9px;border-radius:10px;b
 .small{font-size:12px;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:20px;color:var(--ink)}
 .chips input{width:auto;margin-right:4px}
+.sugg{max-height:260px;overflow:auto;margin-top:4px}.sugg button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:9px 4px;font-size:15px}
 .warn{background:#fff4d6;color:#5a4300;border-radius:10px;padding:8px;font-size:13px;margin-top:8px}
 svg text{fill:var(--mut);font-size:10px}
 #lock{position:fixed;inset:0;background:radial-gradient(circle at 30% 20%,#ffffff22 0 2px,transparent 3px),radial-gradient(circle at 70% 60%,#ffffff22 0 2px,transparent 3px),linear-gradient(160deg,#1e3a9e,#5b3cc4 60%,#c04fa8);background-size:120px 120px,90px 90px,auto;display:flex;align-items:center;justify-content:center;z-index:9}
@@ -385,8 +386,8 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
   if (!code) return; if (!need()) return;
   const k = b.dataset.k; let html = "";
   if (k === "med") {
-    if (!meds.length) return alert("Add a medicine first on the Settings tab.");
-    html = `<label>Medicine</label><select name="med">${meds.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select>
+    html = `<label>Medicine</label><input id="medq" placeholder="Start typing a medicine…" autocomplete="off"><input type="hidden" name="med">
+      <div id="medres" class="sugg"></div>
       <label>Amount given</label><input name="amt" placeholder="e.g. 5 mL">`;
   }
   if (k === "temp") html = `<label>Temperature (°F)</label><input name="temp" inputmode="decimal" placeholder="101.2">
@@ -400,6 +401,7 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
   html += timeField() + (ai ? `<div class="small" style="margin-top:8px">Saved under: ${esc(ai.name)}</div>` : `<div class="small" style="margin-top:8px">Tip: start an illness up top to group everything together.</div>`);
   const f = dialog(html, fd => {
     let text = "", extra = {};
+    if (k === "med" && !medById(fd.get("med"))) return alert("Pick a medicine from the list first.");
     if (k === "med" && !overMax(medById(fd.get("med")))) return;
     if (k === "med") { const m = medById(fd.get("med")); const amt = fd.get("amt") || m.amount || ""; text = m.name + (amt ? " · " + amt : ""); extra.med = m.id; }
     if (k === "temp") { const t = parseFloat(fd.get("temp")); if (!t) return; text = t + "°F · " + fd.get("how"); extra.temp = t; }
@@ -418,9 +420,12 @@ document.querySelectorAll(".btns button[data-k]").forEach(b => b.onclick = () =>
     if (k === "med") scheduleReminder(e);
   });
   if (k === "med") {
-    const sel = f.querySelector("[name=med]"), amt = f.querySelector("[name=amt]");
-    const fill = () => { const m = medById(sel.value); amt.value = (m && m.amount) || ""; };
-    sel.onchange = fill; fill();
+    const q = f.querySelector("#medq"), hid = f.querySelector("[name=med]"), amt = f.querySelector("[name=amt]");
+    const pickSaved = m => { hid.value = m.id; q.value = m.name; amt.value = m.amount || ""; f.querySelector("#medres").innerHTML = ""; };
+    medSearch(q, f.querySelector("#medres"), pickSaved, name => {
+      $("#dlg").close(); medDialog({ name }, true);
+    });
+    q.focus();
   }
 });
 
@@ -454,11 +459,12 @@ $("#addKid").onclick = () => { if (!code) return;
 
 // ---------- medicine + label scan ----------
 $("#addMed").onclick = () => { if (!code) return; medDialog(); };
-function medDialog(m = {}) {
+function medDialog(m = {}, fromDose = false) {
   const f = dialog(`<button type="button" class="wide pri" id="scan">📷 Scan Rx / medicine label</button>
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
     <div id="scanmsg" class="small"></div>
-    <label>Medicine name</label><input name="n" value="${esc(m.name || "")}" placeholder="e.g. Amoxicillin 400mg/5mL">
+    <label>Medicine name</label><input name="n" value="${esc(m.name || "")}" placeholder="Start typing, e.g. amoxicillin" autocomplete="off"><div id="nres" class="sugg"></div>
+    ${fromDose ? '<div class="small">Save it, then tap Dose again to log it.</div>' : ""}
     <label>Amount per dose</label><input name="amt" value="${esc(m.amount || "")}" placeholder="e.g. 5 mL">
     <label>Hours between doses</label><input name="h" inputmode="decimal" value="${esc(m.hours || "")}" placeholder="e.g. 12">
     <label>Max doses in 24 hours (from the label, optional)</label><input name="max" inputmode="numeric" value="${esc(m.maxPerDay || "")}" placeholder="e.g. 5">
@@ -467,6 +473,7 @@ function medDialog(m = {}) {
     <div class="warn">Always check these against the label or your doctor's instructions before saving.</div>`,
     fd => { const n = fd.get("n").trim(), h = parseFloat(fd.get("h")); if (!n || !h) return alert("Name and hours between doses are needed.");
       put("meds", { id: m.id || uid(), name: n, amount: fd.get("amt"), hours: h, notes: fd.get("notes"), maxPerDay: parseInt(fd.get("max")) || 0, courseDays: parseInt(fd.get("days")) || 0 }); });
+  medSearch(f.n, f.querySelector("#nres"), null, name => { f.n.value = name; f.querySelector("#nres").innerHTML = ""; f.amt.focus(); }, true);
   f.querySelector("#scan").onclick = () => f.querySelector("#photo").click();
   f.querySelector("#photo").onchange = async ev => {
     const file = ev.target.files[0]; if (!file) return;
@@ -480,6 +487,34 @@ function medDialog(m = {}) {
       msg.textContent = r.hoursBetweenDoses ? "Filled in from the label. Check every field against it." : "Couldn't find dose spacing on the label. Please enter it from the label or your doctor.";
     } catch (e) { msg.textContent = "Couldn't read the label: " + e.message; }
   };
+}
+// Medication search: your saved medicines + NLM RxTerms (all US brand/generic names)
+function medSearch(input, box, onSaved, onNew, dbOnly = false) {
+  let t = 0, seq = 0;
+  const row = (label, sub, fn, strong) => { const b = document.createElement("button"); b.type = "button";
+    const a = document.createElement("div"); a.textContent = label; if (strong) a.style.fontWeight = "600";
+    b.appendChild(a); if (sub) { const s = document.createElement("div"); s.className = "t"; s.textContent = sub; b.appendChild(s); }
+    b.onclick = fn; box.appendChild(b); };
+  const run = async () => {
+    const v = input.value.trim(), my = ++seq; box.innerHTML = "";
+    if (onSaved && !dbOnly) meds.filter(m => !v || m.name.toLowerCase().includes(v.toLowerCase()))
+      .forEach(m => row("💊 " + m.name, `Saved · every ${m.hours}h${m.amount ? " · " + m.amount : ""}`, () => onSaved(m), true));
+    if (v.length < 2) return;
+    try {
+      const r = await fetch("https://clinicaltables.nlm.nih.gov/api/rxterms/v3/search?maxList=15&ef=STRENGTHS_AND_FORMS&terms=" + encodeURIComponent(v)).then(r => r.json());
+      if (my !== seq) return;
+      const names = (r[3] || []).map(x => x[0]), forms = (r[2] && r[2].STRENGTHS_AND_FORMS) || [];
+      if (names.length) { const h = document.createElement("div"); h.className = "t"; h.style.padding = "6px 2px"; h.textContent = onSaved ? "Add a new medicine:" : "Matches:"; box.appendChild(h); }
+      names.forEach((n, i) => {
+        const fs_ = (forms[i] || []).slice(0, 4);
+        if (fs_.length) fs_.forEach(fm => row(n.replace(/\s*\(.*\)$/, "") + " " + fm.trim(), n, () => onNew(n.replace(/\s*\(.*\)$/, "") + " " + fm.trim())));
+        else row(n, "", () => onNew(n));
+      });
+      if (!names.length && !box.children.length) row(`Add "${v}" as a new medicine`, "", () => onNew(v));
+    } catch (e) { if (my === seq && !box.children.length) row(`Add "${v}" as a new medicine`, "Search unavailable offline", () => onNew(v)); }
+  };
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); });
+  if (!dbOnly) run();
 }
 async function readLabel(file) {
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
