@@ -5,8 +5,8 @@ const { getMessaging } = require("firebase-admin/messaging");
 initializeApp();
 const db = getFirestore();
 
-// Every 5 minutes: send any dose reminders that are due to every phone in that family.
-exports.sendDoseReminders = onSchedule({ schedule: "every 5 minutes", timeZone: "America/Chicago" }, async () => {
+// Every minute: send any dose reminders that are due to every phone in that family.
+exports.sendDoseReminders = onSchedule({ schedule: "every 1 minutes", timeZone: "America/Chicago" }, async () => {
   const due = await db.collection("reminders").where("due", "<=", Date.now()).get();
   for (const r of due.docs) {
     const { fam, title, body, due: when } = r.data();
