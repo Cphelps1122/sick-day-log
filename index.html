@@ -6,21 +6,21 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sick Log">
-<meta name="theme-color" content="#3b2f9e">
+<meta name="theme-color" content="#1e3a9e">
 <style>
-:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1b2e;--mut:#6b6880;--acc:#3b2f9e;--yel:#f6c623;--ok:#1f8a4c;--wait:#b5651d;--bad:#c0392b;--line:#e6e2d8}
-@media(prefers-color-scheme:dark){:root{--bg:#15141c;--card:#211f2b;--ink:#f1effa;--mut:#a5a2b8;--line:#33303f;--acc:#6f62e8}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;position:sticky;top:0;z-index:2}
+:root{--bg:#f3efff;--card:#fff;--ink:#1b1f4b;--mut:#6a6aa0;--acc:#2546b8;--yel:#ffcf4a;--ok:#1f8a4c;--wait:#b5651d;--bad:#c0392b;--line:#e2dcf7}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1236;--card:#1a1f4d;--ink:#f3f1ff;--mut:#b3b4e0;--line:#2c3270;--acc:#5b7cff}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,#1e3a9e 0%,#5b3cc4 55%,#c04fa8 100%);box-shadow:0 4px 16px #2546b855;color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;position:sticky;top:0;z-index:2}
 header h1{margin:0;font-size:20px}#status{font-size:12px;opacity:.85}
 header select{margin-top:8px;width:100%;font-size:16px;padding:8px;border-radius:10px;border:0}
 #illbar{margin-top:8px;background:rgba(255,255,255,.15);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px}
 #illbar b{flex:1}#illbar button{background:var(--yel);color:#1d1b2e;border:0;border-radius:8px;padding:6px 10px;font-weight:600;font-size:14px}
 main{padding:12px;max-width:600px;margin:auto;padding-bottom:40px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 2px 10px #5b3cc41a;padding:12px;margin-bottom:12px}
 h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.btns button{padding:14px 4px;border-radius:12px;border:0;background:var(--yel);color:#1d1b2e;font-weight:600;font-size:14px}
+.btns button{padding:14px 4px;border-radius:18px;border:0;background:linear-gradient(180deg,#ffe07a,#ffbf3c);box-shadow:0 3px 0 #d99a1a;color:#1d1b2e;font-weight:600;font-size:14px}
 .next{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.next:first-child{border:0}
 .ok{color:var(--ok);font-weight:600}.wait{color:var(--wait);font-weight:600}
 .entry{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.entry:first-child{border:0}
@@ -37,7 +37,7 @@ input,select,textarea{width:100%;font-size:16px;padding:9px;border-radius:10px;b
 .chips input{width:auto;margin-right:4px}
 .warn{background:#fff4d6;color:#5a4300;border-radius:10px;padding:8px;font-size:13px;margin-top:8px}
 svg text{fill:var(--mut);font-size:10px}
-#lock{position:fixed;inset:0;background:var(--acc);display:flex;align-items:center;justify-content:center;z-index:9}
+#lock{position:fixed;inset:0;background:radial-gradient(circle at 30% 20%,#ffffff22 0 2px,transparent 3px),radial-gradient(circle at 70% 60%,#ffffff22 0 2px,transparent 3px),linear-gradient(160deg,#1e3a9e,#5b3cc4 60%,#c04fa8);background-size:120px 120px,90px 90px,auto;display:flex;align-items:center;justify-content:center;z-index:9}
 #lock>div{background:var(--card);padding:20px;border-radius:16px;width:85%;max-width:320px;text-align:center}
 #report{display:none;position:fixed;inset:0;background:#fff;color:#000;z-index:20;overflow:auto;padding:20px}
 #report table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 14px}#report td,#report th{border:1px solid #ccc;padding:4px 6px;text-align:left}
@@ -53,7 +53,7 @@ svg text{fill:var(--mut);font-size:10px}
 <button class="wide pri" id="go">Open</button>
 <div id="lockmsg" class="small" style="margin-top:8px">Pick a passcode the first time (8+ characters). Both phones use the same one.</div></div></div>
 
-<header><h1>🌡️ Sick Day Log</h1><div id="status">Loading…</div>
+<header><h1>✨ Sick Day Log</h1><div id="status">Loading…</div>
 <select id="kid"></select>
 <div id="illbar"></div></header>
 
